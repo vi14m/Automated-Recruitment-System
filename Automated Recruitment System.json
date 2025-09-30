@@ -1,0 +1,766 @@
+{
+  "name": "Automated Recruitment System",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "recruitment-form",
+        "formTitle": "Job Application Form",
+        "formDescription": "Please fill in your details and upload your resume",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Full Name",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Email",
+              "fieldType": "email",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Phone Number",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Year of Passing",
+              "fieldType": "number",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Resume",
+              "fieldType": "file",
+              "acceptFileTypes": ".pdf",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "46ec350e-c8c6-42c5-a56e-ace4dcc6752d",
+      "name": "N8N Form Trigger",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2,
+      "position": [
+        -2944,
+        -48
+      ],
+      "webhookId": "recruitment-webhook",
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "inputDataFieldName": "Resume",
+        "name": "={{ $json['Full Name'].replace(/\\s+/g, '_') }}_Resume_{{ $now.toFormat('yyyy-MM-dd_HHmmss') }}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "root",
+          "mode": "list",
+          "cachedResultName": "/ (Root folder)"
+        },
+        "options": {}
+      },
+      "id": "904d0ced-bc21-4fe5-8ef4-609ed890c234",
+      "name": "Upload Resume to Drive",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        -2704,
+        -160
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "cKrT5a83ZHJdvK3Q",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $json.id }}",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "id": "21a100e8-f0b0-4faf-8abc-9531f47d7ebf",
+      "name": "Download Resume",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        -2480,
+        48
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "cKrT5a83ZHJdvK3Q",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "options": {}
+      },
+      "id": "0d5a0a55-3f7c-44b1-870f-a15768359edb",
+      "name": "Extract Text from Resume",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        -2272,
+        -128
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get form data from the trigger\nconst formData = $('N8N Form Trigger').first().json;\n\n// Get extracted text from previous node\nconst resumeText = $input.first().json.text;\n\n// Get resume file info from Upload node\nconst resumeFile = $('Upload Resume to Drive').first().json;\n\n// Return combined data\nreturn {\n  json: {\n    candidateName: formData['Full Name'],\n    email: formData['Email'],\n    phone: formData['Phone Number'],\n    yearOfPassing: formData['Year of Passing'],\n    resumeText: resumeText,\n    resumeUrl: resumeFile.webViewLink || resumeFile.webContentLink,\n    resumeId: resumeFile.id,\n    submissionTime: new Date().toISOString()\n  }\n};"
+      },
+      "id": "a9eed239-3fd8-41f4-8f8a-1d2b97365e7c",
+      "name": "Combine Form Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2064,
+        -48
+      ]
+    },
+    {
+      "parameters": {
+        "model": "llama-3.1-8b-instant",
+        "options": {
+          "temperature": 0.1
+        }
+      },
+      "id": "9d678fba-c929-4b5c-8d8a-5376594773fb",
+      "name": "Groq LLM",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        -1936,
+        208
+      ],
+      "credentials": {
+        "groqApi": {
+          "id": "nCPOPioKsWZ5mesv",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Extract the following information from the resume text:\n\n{{ $json.resumeText }}",
+        "hasOutputParser": true
+      },
+      "id": "80096cca-6e80-4343-b52b-836695322326",
+      "name": "Information Extractor",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.4,
+      "position": [
+        -1888,
+        -48
+      ]
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"skills\": [\"Python\", \"JavaScript\", \"React\"],\n  \"experience\": [\n    {\n      \"company\": \"ABC Corp\",\n      \"role\": \"Software Engineer\",\n      \"duration\": \"2020-2023\"\n    }\n  ],\n  \"education\": [\n    {\n      \"degree\": \"Bachelor of Science in Computer Science\",\n      \"institution\": \"University Name\",\n      \"year\": \"2020\"\n    }\n  ],\n  \"totalYearsExperience\": 3,\n  \"keyHighlights\": [\n    \"Led team of 5 developers\",\n    \"Improved system performance by 40%\"\n  ],\n  \"certifications\": [\"AWS Certified Developer\", \"Google Cloud Professional\"]\n}"
+      },
+      "id": "b854816f-c71e-4a33-bb1a-4d53e45551b7",
+      "name": "Structured Output Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        -1712,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get previous data from Combine node\nconst candidateData = $('Combine Form Data').first().json;\n\n// Get extracted data from Information Extractor\nlet extractedData = {\n  skills: [],\n  experience: [],\n  education: [],\n  totalYearsExperience: 0,\n  keyHighlights: [],\n  certifications: []\n};\n\ntry {\n  // n8n input for extractor node\n  const extractorOutput = $input.first().json;\n\n  if (extractorOutput && extractorOutput.output) {\n    extractedData = extractorOutput.output;\n  }\n} catch (error) {\n  console.error('Error processing extracted data:', error);\n}\n\n// Combine all data\nreturn {\n  json: {\n    candidateName: candidateData.candidateName || '',\n    email: candidateData.email || '',\n    phone: candidateData.phone || '',\n    yearOfPassing: candidateData.yearOfPassing || '',\n    resumeUrl: candidateData.resumeUrl || '',\n    skills: Array.isArray(extractedData.skills) ? extractedData.skills : [],\n    experience: Array.isArray(extractedData.experience) ? extractedData.experience : [],\n    education: Array.isArray(extractedData.education) ? extractedData.education : [],\n    totalYearsExperience: typeof extractedData.totalYearsExperience === 'number' ? extractedData.totalYearsExperience : 0,\n    keyHighlights: Array.isArray(extractedData.keyHighlights) ? extractedData.keyHighlights : [],\n    certifications: Array.isArray(extractedData.certifications) ? extractedData.certifications : []\n  }\n};\n"
+      },
+      "id": "d965a034-2f69-45a3-90c7-4be5e8e13a01",
+      "name": "Process Extracted Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1600,
+        -208
+      ]
+    },
+    {
+      "parameters": {
+        "model": "llama-3.3-70b-versatile",
+        "options": {
+          "temperature": 0.1
+        }
+      },
+      "id": "41655344-ba37-462b-8354-b113946c633c",
+      "name": "Groq LLM - Score",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        -1424,
+        176
+      ],
+      "credentials": {
+        "groqApi": {
+          "id": "nCPOPioKsWZ5mesv",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get candidate data from Process node\nconst candidateData = $('Process Extracted Data').first().json;\n\n// Prepare data for scoring\nconst skillsList = (candidateData.skills || []).join(', ');\nconst educationInfo = candidateData.education && candidateData.education.length > 0 \n  ? `${candidateData.education[0].degree || 'Not specified'} from ${candidateData.education[0].institution || 'Not specified'} (${candidateData.education[0].year || 'N/A'})`\n  : 'Not specified';\nconst keyHighlightsStr = (candidateData.keyHighlights || []).join('; ');\nconst certificationsStr = (candidateData.certifications || []).join(', ');\n\nreturn {\n  json: {\n    ...candidateData,\n    skillsList: skillsList,\n    education: educationInfo,\n    keyHighlights: keyHighlightsStr,\n    certifications: certificationsStr\n  }\n};"
+      },
+      "id": "9e242edf-041d-473d-98d1-db84899927ab",
+      "name": "Prepare for Scoring",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1424,
+        -208
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are an expert technical recruiter. Score this candidate out of 100 based on the job requirements below.\n\n**Job Requirements:**\n- Required Skills: Python, JavaScript, React, Node.js, SQL, AWS, REST APIs\n- Minimum Experience: 2 years\n- Education: Bachelor's degree in Computer Science or related field\n- Preferred: Docker, CI/CD, Agile methodologies\n\n**Candidate Profile:**\nName: {{ $json.candidateName }}\nSkills: {{ $json.skillsList }}\nTotal Experience: {{ $json.totalYearsExperience }} years\nEducation: {{ $json.education }}\nKey Highlights:\n{{ $json.keyHighlights.split('; ').map(h => '- ' + h).join('\\n') }}\nCertifications: {{ $json.certifications || 'None' }}\n\n**Instructions:**\n1. Score the candidate out of 100.\n2. Provide detailed reasoning for the score.\n3. List the candidate's strengths.\n4. List gaps relative to the job requirements.\n5. Provide a recommendation (e.g., Shortlist, Consider for Interview, Reject).\n6. Ensure the output is strictly in JSON format matching this schema:\n\n```json\n{\n  \"output\": {\n    \"score\": 0,\n    \"reasoning\": \"\",\n    \"strengths\": [],\n    \"gaps\": [],\n    \"recommendation\": \"\"\n  }\n}\n",
+        "hasOutputParser": true
+      },
+      "id": "5d62758a-d7c3-44a7-94e6-7e6cf433381d",
+      "name": "Score Candidate Chain",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.4,
+      "position": [
+        -1296,
+        -48
+      ]
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"score\": 85,\n  \"reasoning\": \"Strong technical background with relevant experience\",\n  \"strengths\": [\n    \"Excellent Python and JavaScript skills\",\n    \"Good experience with React and Node.js\"\n  ],\n  \"gaps\": [\n    \"No AWS experience mentioned\",\n    \"Missing Docker knowledge\"\n  ],\n  \"recommendation\": \"Shortlist for interview - strong candidate with minor gaps\"\n}"
+      },
+      "id": "e51b0b22-5c0a-4578-8168-4a36f762fd78",
+      "name": "Scoring Output Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        -1136,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get candidate data from Prepare node\nconst candidateData = $('Prepare for Scoring').first().json;\n\n// Get scoring data from chain\nlet scoringData;\ntry {\n  const rawData = $input.first().json;\n  if (!rawData.output) throw new Error('Scoring output missing');\n  scoringData = rawData.output; // <- use output\n} catch (error) {\n  console.error('Error processing scoring data:', error);\n  // Fallback to default scoring\n  scoringData = {\n    score: 0,\n    reasoning: 'Error occurred during scoring',\n    strengths: [],\n    gaps: ['Unable to evaluate'],\n    recommendation: 'Manual review required'\n  };\n}\n\n// Set threshold\nconst threshold = 70;\n\n// Determine status\nconst status = scoringData.score >= threshold ? 'Shortlisted' : 'Rejected';\n\n// Combine everything\nreturn {\n  json: {\n    // Candidate Info\n    candidateName: candidateData.candidateName,\n    email: candidateData.email,\n    phone: candidateData.phone,\n    yearOfPassing: candidateData.yearOfPassing,\n    resumeUrl: candidateData.resumeUrl,\n    submissionTime: candidateData.submissionTime,\n\n    // Extracted Data (formatted for display)\n    skills: candidateData.skills,\n    skillsList: candidateData.skillsList,\n    totalYearsExperience: candidateData.totalYearsExperience || 0,\n    education: candidateData.education,\n    institution: candidateData.institution || 'Not specified',\n    keyHighlights: candidateData.keyHighlights,\n    certifications: candidateData.certifications || '',\n\n    // Scoring Data\n    score: scoringData.score,\n    reasoning: scoringData.reasoning,\n    strengths: Array.isArray(scoringData.strengths) ? scoringData.strengths.join('; ') : '',\n    gaps: Array.isArray(scoringData.gaps) ? scoringData.gaps.join('; ') : '',\n    recommendation: scoringData.recommendation,\n    status: status,\n    threshold: threshold,\n    evaluationDate: new Date().toISOString()\n  }\n};\n"
+      },
+      "id": "3af4a129-cd1a-4f26-afd8-86d689dae74b",
+      "name": "Final Data Processing",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1008,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "1455b480-754c-428e-83a7-258df6189261",
+              "leftValue": "={{ Number($json[\"score\"]) }}\n",
+              "rightValue": "70",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "4b5f29f9-aa2f-4236-96aa-0881b744da09",
+      "name": "Check Score Threshold",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -880,
+        16
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1lxE2WoEeO6Syd3wKMCYQOuWHDQ__zO_PMSrVqkVfDoc",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "0",
+          "mode": "id"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Status": "={{$json[\"status\"]}}",
+            "Score": "={{$json[\"score\"]}}",
+            "Email": "={{$json[\"email\"]}}",
+            "Reason": "={{$json[\"reasoning\"]}}",
+            "Resume": "={{$json[\"resumeUrl\"]}}",
+            "Phone Number": "={{$json[\"phone\"]}}",
+            "skills": "={{$json[\"skillsList\"]}}",
+            "Name": "={{$json[\"candidateName\"]}}"
+          },
+          "matchingColumns": [
+            "Name"
+          ],
+          "schema": [
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Score",
+              "displayName": "Score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Reason",
+              "displayName": "Reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Resume",
+              "displayName": "Resume",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Phone Number",
+              "displayName": "Phone Number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "skills",
+              "displayName": "skills",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "dee1e334-d699-484a-9e2c-e73feb3c859a",
+      "name": "Save Shortlisted Candidates",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -576,
+        -224
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "77QeRpPuJcrf6OxG",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email }}",
+        "subject": "Thank You for Your Application",
+        "message": "=<!DOCTYPE html>\n<html>\n<body style=\"font-family: Arial, sans-serif; line-height: 1.6; color: #333;\">\n  <div style=\"max-width: 600px; margin: 0 auto; padding: 20px;\">\n    <h2 style=\"color: #2c3e50;\">Application Update</h2>\n    <p>Dear {{ $json.candidateName }},</p>\n    <p>Thank you for taking the time to apply for the position and for your interest in joining our team.</p>\n    <p>After careful review of your application, we regret to inform you that we will not be moving forward with your candidacy at this time.</p>\n    <p>We genuinely appreciate the effort you put into your application and encourage you to apply for future opportunities that align with your qualifications and career goals.</p>\n    <p>We wish you the very best in your job search and future endeavors.</p>\n    <br>\n    <p>Best regards,<br>\n    <strong>Recruitment Team</strong></p>\n  </div>\n</body>\n</html>",
+        "options": {}
+      },
+      "id": "8a678746-dc33-41d8-96a6-9ff7fe3026c2",
+      "name": "Send Rejection Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        176,
+        176
+      ],
+      "webhookId": "acf7461e-972d-450e-be8f-a8b334628402",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "TjuEoqdtPetp1vMJ",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1udB1Ab63IT-bT-ukPOIn_kWBIE-MgRrp9e2QvFYimb4",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1udB1Ab63IT-bT-ukPOIn_kWBIE-MgRrp9e2QvFYimb4/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Name": "={{$json[\"candidateName\"]}}",
+            "Resume": "={{$json[\"resumeUrl\"]}}",
+            "Status": "={{$json[\"status\"]}}"
+          },
+          "matchingColumns": [
+            "Name"
+          ],
+          "schema": [
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Resume",
+              "displayName": "Resume",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        128,
+        480
+      ],
+      "id": "61eab481-cd8c-4ef6-810e-0a7646bbc081",
+      "name": "Append or update row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "77QeRpPuJcrf6OxG",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email }}",
+        "subject": "Congratulations – Next Round Selection",
+        "emailType": "text",
+        "message": "=Hi {{$json.candidateName}},  Congratulations! We are pleased to inform you that you have been selected for the next round of our recruitment process.",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        -368,
+        -48
+      ],
+      "id": "a8b1035c-319d-44f1-80a9-768ab034652d",
+      "name": "Send a message",
+      "webhookId": "2626840e-271e-4ee1-bd3f-30e8cb1a0fa0",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "TjuEoqdtPetp1vMJ",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "N8N Form Trigger": {
+      "main": [
+        [
+          {
+            "node": "Upload Resume to Drive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload Resume to Drive": {
+      "main": [
+        [
+          {
+            "node": "Download Resume",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Resume": {
+      "main": [
+        [
+          {
+            "node": "Extract Text from Resume",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Text from Resume": {
+      "main": [
+        [
+          {
+            "node": "Combine Form Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Combine Form Data": {
+      "main": [
+        [
+          {
+            "node": "Information Extractor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq LLM": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Information Extractor",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Information Extractor": {
+      "main": [
+        [
+          {
+            "node": "Process Extracted Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Information Extractor",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Extracted Data": {
+      "main": [
+        [
+          {
+            "node": "Prepare for Scoring",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare for Scoring": {
+      "main": [
+        [
+          {
+            "node": "Score Candidate Chain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq LLM - Score": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Score Candidate Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score Candidate Chain": {
+      "main": [
+        [
+          {
+            "node": "Final Data Processing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Scoring Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Score Candidate Chain",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Final Data Processing": {
+      "main": [
+        [
+          {
+            "node": "Check Score Threshold",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Score Threshold": {
+      "main": [
+        [
+          {
+            "node": "Save Shortlisted Candidates",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Rejection Email",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Append or update row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Rejection Email": {
+      "main": [
+        []
+      ]
+    },
+    "Save Shortlisted Candidates": {
+      "main": [
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "47148cab-01e4-46bf-9bfe-84221c06a2ec",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "423ec541fdc7966ce71de4e2af8cc3a39286d637a375d32f9ad3e0ee5bc12504"
+  },
+  "id": "n7mLBs4HEFjz8p2n",
+  "tags": []
+}
